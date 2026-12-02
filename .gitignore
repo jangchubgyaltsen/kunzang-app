@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+scripts/v[0-9]*.mp3
+scripts/manifest.tsv
+scripts/tokenizer_warnings.txt

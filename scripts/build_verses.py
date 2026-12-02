@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'public' / 'verse'
+EXTRA = ROOT / 'scripts' / 'data' / 'verse-extra-audio'
 
 # 先学的：短、常念、词常见。其余按句数排在后面
 COURSE = [
@@ -75,6 +76,13 @@ def load_lexicon(src):
         f = f.split('/')[-1]
         if (src / 'a' / f).exists():
             lex[lex_key(w)] = f
+    # 本仓库自己补生成的词（scripts/import_verse_tts.py 写的）：词 → scripts/data/verse-extra-audio/ 里的文件
+    extra = ROOT / 'scripts/data/verse-extra-audio.tsv'
+    if extra.exists():
+        for ln in extra.read_text(encoding='utf-8').splitlines()[1:]:
+            w, f = ln.split('\t')
+            if (EXTRA / f).exists():
+                lex.setdefault(lex_key(w), 'extra:' + f)
     return lex
 
 
@@ -140,7 +148,7 @@ def main():
         for w in words:
             a = lex.get(lex_key(w['t']))
             if a:
-                w['a'] = a.rsplit('.', 1)[0]
+                w['a'] = a.split(':')[-1].rsplit('.', 1)[0]
                 used_audio.add(a)
         return {
             'id': l['id'],
@@ -200,7 +208,7 @@ def main():
     for t, c in gloss_count.items():
         a = lex.get(lex_key(t))
         p = ph_count[t].most_common(1)[0][0] if ph_count[t] else ''
-        words[t] = {'g': c.most_common(1)[0][0], 'n': word_n[t], 'p': p, **({'a': a.rsplit('.', 1)[0]} if a else {})}
+        words[t] = {'g': c.most_common(1)[0][0], 'n': word_n[t], 'p': p, **({'a': a.split(':')[-1].rsplit('.', 1)[0]} if a else {})}
 
     # 仪轨页的排序：分类顺序，分类里按 categories.list 的顺序
     cat_names = [CAT_RENAME.get(n, n) for n, _ in cats] + ['其他']
@@ -222,7 +230,10 @@ def main():
         shutil.rmtree(wdir)
     wdir.mkdir()
     for a in sorted(used_audio):
-        shutil.copyfile(src / 'a' / a, wdir / a)
+        if a.startswith('extra:'):
+            shutil.copyfile(EXTRA / a[6:], wdir / a[6:])
+        else:
+            shutil.copyfile(src / 'a' / a, wdir / a)
     with_audio = sum(1 for w in words.values() if 'a' in w)
     print(f'仪轨 {len(out_r)} 部，学习线 {len(course)} 句，词 {len(words)} 个（有发音 {with_audio}），音频文件 {len(used_audio)} 个')
 
