@@ -36,7 +36,7 @@ export default function Review({ onStart }: { onStart: (s: Session) => void }) {
           disabled={!due.length}
           onClick={async () => {
             const ok = await loadVerses().then(() => true, () => false)
-            const ks = due.filter((k) => (ok ? !k.startsWith('J:') || inCourse(k) : !/^[GJ]:/.test(k))).slice(0, 20)
+            const ks = due.filter((k) => (/^[GJ]:/.test(k) ? ok && inCourse(k) : true)).slice(0, 20)
             onStart({ questions: ks.map((k) => (k.startsWith('J:') ? verseReview(k) : (recallQuestion(k) ?? questionFor(k)))), title: '复习' })
           }}
         >

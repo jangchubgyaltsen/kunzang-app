@@ -84,7 +84,7 @@ export async function getProgress(): Promise<Progress> {
     cvOpen,
     cvLeft: cvAll.filter((x) => !introduced.has(x.key)).length,
     verseOn: letters.every((l) => introduced.has('L:' + l)),
-    gLearned: [...introduced].filter((k) => k.startsWith('G:')).length,
+    gLearned: [...introduced].filter((k) => k.startsWith('G:') && (!courseIndex.size || inCourse(k))).length,
     jLearned: [...introduced].filter((k) => k.startsWith('J:') && (!courseIndex.size || inCourse(k))).length,
     days: await db.checkins.count(),
   }
@@ -158,7 +158,7 @@ function interleave<T>(a: T[], b: T[]) {
 export async function buildCards(): Promise<{ questions: Question[]; known: Set<KC> }> {
   const ok = await loadVerses().then(() => true, () => false)
   const p = await getProgress()
-  const due = await dueList((k) => cardKC(k) && (ok || !k.startsWith('G:')), REVIEW_CAP)
+  const due = await dueList((k) => cardKC(k) && (k.startsWith('G:') ? ok && inCourse(k) : true), REVIEW_CAP)
   const fresh = await pickNew(p, due.length)
   const known = new Set([...p.introduced, ...fresh])
   const writes = { n: 0 }
@@ -236,7 +236,7 @@ export type StepInfo = { label: string; detail: string; minutes: number }
 export async function stepInfo(key: StepKey, p?: Progress): Promise<StepInfo> {
   p ??= await getProgress()
   if (key === 'cards') {
-    const n = (await dueList(cardKC, REVIEW_CAP)).length
+    const n = (await dueList((k) => cardKC(k) && (!k.startsWith('G:') || !courseIndex.size || inCourse(k)), REVIEW_CAP)).length
     const stage = p.spellLeft.length || p.cvLeft ? (p.verseOn ? '拼读收尾 + 偈颂词复习' : '拼读：字母、元音、加字') : '偈颂词复习'
     return { label: '卡片', detail: `${stage} · 复习 ${n} 张 · 做完就签到`, minutes: Math.max(5, Math.round((n * 8 + 10 * 30) / 60)) }
   }
