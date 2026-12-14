@@ -5,7 +5,7 @@
  */
 
 // 表单「藏文学习 App 反馈」。字段编号来自表单的预填链接
-const FORM_ID = ''
+const FORM_ID = '1FAIpQLScBACLsUP5z_W_PaVsDK4OK0KdPIEndi3i9SJFXSN6AwkpAdQ'
 const ENTRY_TEXT = ''
 const ENTRY_INFO = ''
 
