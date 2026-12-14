@@ -4,7 +4,7 @@ import { SPELL_SEQ, introFor, questionFor, recallFor, recallQuestion, shuffle, w
 import { amdoSets } from './amdo.ts'
 import { reviveCard } from './progress.ts'
 import { dayKey } from './daily.ts'
-import { course, dayLines, lineByKey, loadVerses, maskCard, pickLines, verseIntro, verseQuestion } from './verses.ts'
+import { course, courseIndex, dayLines, inCourse, loadVerses, maskCard, pickLines, verseIntro, verseQuestion } from './verses.ts'
 
 /**
  * 今天：一个按钮，大约 15 分钟，按顺序三段：
@@ -85,7 +85,7 @@ export async function getProgress(): Promise<Progress> {
     cvLeft: cvAll.filter((x) => !introduced.has(x.key)).length,
     verseOn: letters.every((l) => introduced.has('L:' + l)),
     gLearned: [...introduced].filter((k) => k.startsWith('G:')).length,
-    jLearned: [...introduced].filter((k) => k.startsWith('J:')).length,
+    jLearned: [...introduced].filter((k) => k.startsWith('J:') && (!courseIndex.size || inCourse(k))).length,
     days: await db.checkins.count(),
   }
 }
@@ -210,7 +210,7 @@ export async function buildTalk(): Promise<{ questions: Question[]; known: Set<K
 export async function buildVerse(): Promise<{ questions: Question[]; known: Set<KC> }> {
   await loadVerses()
   const introduced = new Set((await db.cards.toCollection().primaryKeys()) as KC[])
-  const due = await dueList((k) => k.startsWith('J:') && lineByKey.has(k.slice(2)), VERSE_REVIEW)
+  const due = await dueList(inCourse, VERSE_REVIEW)
   const out: Question[] = shuffle(due.map((r) => maskCard(r.kc, 3)))
   const day = dayLines(pickLines(introduced), introduced)
   out.push(...day.questions)
@@ -245,6 +245,6 @@ export async function stepInfo(key: StepKey, p?: Progress): Promise<StepInfo> {
     return { label: '安多会话', detail: `第 ${done + 1}–${done + TALK_NEW} 句 · 听、跟读`, minutes: 3 }
   }
   if (!p.verseOn) return { label: '偈颂', detail: '读一句偈颂，只看不考 · 30 个字母学完后开始逐词学', minutes: 1 }
-  const due = (await dueList((k) => k.startsWith('J:'), VERSE_REVIEW)).length
+  const due = (await dueList(inCourse, VERSE_REVIEW)).length
   return { label: '偈颂', detail: `新学 1–3 句，拆词学 · 复习 ${due} 句`, minutes: 6 + Math.round(due / 2) }
 }
