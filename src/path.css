@@ -1,0 +1,30 @@
+/* 学习路径（首页）：一格一课，左右错开排成一条路 */
+.today-card { display: flex; align-items: center; gap: 12px; }
+.today-btns { display: flex; flex-direction: column; gap: 6px; }
+.today-btns button { padding: 6px 14px; white-space: nowrap; }
+.goal-ring { flex: none; }
+.goal-ring .ring-bg { fill: none; stroke: var(--line); stroke-width: 6; }
+.goal-ring .ring-fg { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; transition: stroke-dasharray .4s; }
+.goal-ring text { font-size: 13px; font-weight: 700; fill: var(--ink); }
+
+.path { display: flex; flex-direction: column; gap: 18px; margin: 18px 0; }
+.center-btn { align-self: center; }
+.punit-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 14px; color: #fff; background: var(--accent); }
+.punit.verse .punit-head { background: #4f5d2f; }
+.punit-title { font-weight: 700; font-size: 16px; }
+.pnodes { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pnodes li { display: flex; flex-direction: column; align-items: center; gap: 2px; transform: translateX(calc(var(--x) * 1px)); max-width: 70%; }
+.pnode { width: 64px; height: 64px; border-radius: 50%; padding: 0; display: grid; place-items: center; border: none; background: var(--line); color: var(--muted); box-shadow: 0 5px 0 #d2c9b9; font-size: 22px; font-weight: 700; }
+.pnode.done { background: #e9c46a; color: #5b3d00; box-shadow: 0 5px 0 #c49a32; }
+.pnode.now { background: var(--accent); color: #fff; box-shadow: 0 5px 0 #5e1d12; width: 74px; height: 74px; outline: 4px solid #f2d7cd; outline-offset: 4px; }
+.punit.verse .pnode.now { background: #4f5d2f; box-shadow: 0 5px 0 #323c1c; outline-color: #dfe6cc; }
+.pnode:disabled { opacity: 1; }
+.pnode:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.plabel { color: var(--muted); text-align: center; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pnode.now + .plabel { color: var(--ink); font-weight: 600; }
+.after { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.goal-line { display: flex; align-items: center; gap: 12px; justify-content: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .pnode.now { animation: pnode-bob 1.6s ease-in-out infinite; }
+  @keyframes pnode-bob { 50% { transform: translateY(-3px); } }
+}

@@ -7,7 +7,8 @@ import { migrate } from './migrate.ts'
 import Lesson from './Lesson.tsx'
 import Review from './Review.tsx'
 import Today from './Today.tsx'
-import Practice from './Practice.tsx'
+import { PathRun, type Run } from './Path.tsx'
+import { GOALS, dailyGoal, setDailyGoal } from './path.ts'
 import { AlphabetView, Drill } from './Alphabet.tsx'
 import { letterAudio } from './course.ts'
 import { type Session } from './session.ts'
@@ -57,11 +58,11 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   // 字母页手动开的字卡。负数表示 150 张全部过一遍
   const [drill, setDrill] = useState(0)
-  // 今日练习：清单在首页「今天」上，点按钮进来一步接一步做
-  const [practice, setPractice] = useState(false)
+  // 路径上正在做的一课（或到期复习）
+  const [run, setRun] = useState<Run | null>(null)
   // 首页从练习回来时重新读一遍清单
   const [homeKey, setHomeKey] = useState(0)
-  const busy = session !== null || drill !== 0 || practice
+  const busy = session !== null || drill !== 0 || run !== null
 
   // 仪轨页打开的是哪一部（null 是列表）
   const [ritualId, setRitualId] = useState<string | null>(null)
@@ -108,16 +109,18 @@ export default function App() {
           ) : (
             <Lesson questions={session.questions} title={session.title} onFinish={session.onFinish} onExit={() => setSession(null)} />
           ))}
-        {practice && (
-          <Practice
+        {run && (
+          <PathRun
+            key={'review' in run ? 'review' : run.node.id}
+            run={run}
             onExit={() => {
-              setPractice(false)
+              setRun(null)
               setHomeKey((k) => k + 1)
               go('today')
             }}
-            onRead={() => {
-              setPractice(false)
-              go('reader')
+            onNext={(node) => {
+              setRun({ node })
+              window.scrollTo(0, 0)
             }}
           />
         )}
@@ -145,7 +148,7 @@ export default function App() {
         {show && page === 'pron' && <PronGuide open />}
         {show && (page === 'talk' || page === 'words' || page === 'spell' || page === 'lessons') && <AmdoView part={page} onStart={setSession} />}
 
-        {show && !page && tab === 'today' && <Today key={homeKey} onPractice={() => setPractice(true)} onDetail={() => open('progress')} onSettings={() => open('settings')} />}
+        {show && !page && tab === 'today' && <Today key={homeKey} onOpen={(node) => setRun({ node })} onReview={() => setRun({ review: true })} onDetail={() => open('progress')} onSettings={() => open('settings')} />}
         {show && !page && tab === 'reader' && <RitualView ritualId={ritualId} onOpen={openRitual} />}
         {show && !page && tab === 'library' && <Library onOpen={open} />}
       </main>
@@ -213,16 +216,16 @@ function Welcome({ onStart }: { onStart: () => void }) {
     <section className="welcome">
       <div className="tib huge center">ཀུན་བཟང་</div>
       <h1 className="center">仪轨偈颂 · 藏文学习</h1>
-      <p>从零开始学安多音的藏文拼读，然后一句一句学常念的仪轨偈颂：每句先把词一个个拆开学，再看整句的意思，最后背下来。也能说几句安多话。</p>
+      <p>从零开始学安多音的藏文拼读，然后一句一句学常念的仪轨偈颂：每句先把词一个个拆开学，再看整句的意思，最后背下来。每个单元还有一课安多会话。</p>
       <ul>
         <li>
-          <b>每天点一次“开始”</b>：大约 15 分钟，三段——卡片（复习和新内容混在一起）、安多会话 3 句、偈颂 1–3 句。卡片做完就算签到。
+          <b>沿着路一课一课往前走</b>：一课 3–5 分钟，每天做够目标（默认 3 课）就算签到。到期的内容点“复习”。
         </li>
         <li>
           <b>开着声音</b>：读音都靠听。字母、元音和会话是老师的真人录音。
         </li>
         <li>
-          <b>先想，再看答案</b>：复习时多数卡片不给选项，先自己想意思、念出来，再翻面对照，自己打分。想不起来的会早点再出。
+          <b>答错没关系</b>：第一次答错给一句提示再选一次，还不对就给答案，这一课最后会再练一次。写字和背诵也自动判对错。
         </li>
         <li>
           <b>记录只存在这台设备上</b>：可以在设置里导出备份。
@@ -249,6 +252,33 @@ function SoundCheck() {
       <p className="small muted">版本 {__BUILD__}。听不到声音时，先确认侧面静音键没打开、音量不是 0，再点下面的按钮。</p>
       <button onClick={test}>声音测试：读 ཀ</button>
       {res && <p className="small">{res}</p>}
+    </>
+  )
+}
+
+/** 每日目标：一天做几课（做够就签到） */
+function GoalSetting() {
+  const [goal, setGoal] = useState(dailyGoal())
+  const name: Record<number, string> = { 1: '轻松', 3: '正常', 5: '认真' }
+  return (
+    <>
+      <h2>每日目标</h2>
+      <p className="small muted">一课 3–5 分钟。做够这么多课就算签到。</p>
+      <div className="ret-seg">
+        {GOALS.map((g) => (
+          <button
+            key={g}
+            className={goal === g ? 'on' : ''}
+            onClick={() => {
+              setDailyGoal(g)
+              setGoal(g)
+            }}
+          >
+            <b>{name[g]}</b>
+            <span className="small muted">每天 {g} 课</span>
+          </button>
+        ))}
+      </div>
     </>
   )
 }
@@ -309,6 +339,7 @@ function SettingsView({ onStart }: { onStart: (s: Session) => void }) {
   return (
     <section className="settings">
       <Review onStart={onStart} />
+      <GoalSetting />
       <RetentionSetting />
       <WylieSetting />
       <SoundCheck />

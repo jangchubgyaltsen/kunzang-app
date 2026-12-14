@@ -83,3 +83,35 @@ button.recording { border-color: #c62828; color: #c62828; }
 .build-opts .piece.dim { opacity: .45; }
 /* 答完题的“继续”贴在屏幕底部，反馈很长时也不用先往下滚 */
 .sticky-go { position: sticky; bottom: 12px; z-index: 2; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); }
+
+/* 多邻国式新题型 */
+.combo { font-size: 13px; font-weight: 700; color: #b26a00; white-space: nowrap; }
+.lsum { display: flex; justify-content: center; gap: 26px; }
+.lsum-item { display: flex; flex-direction: column; align-items: center; }
+.lsum-item .big-number { font-size: 30px; }
+.mq { display: flex; flex-direction: column; gap: 12px; }
+.mq .ask { text-align: center; }
+.match-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.match-col { display: flex; flex-direction: column; gap: 8px; }
+.match-tile { min-height: 62px; padding: 8px 8px 4px; font-size: 21px; line-height: 1.9; display: flex; align-items: center; justify-content: center; border: 2px solid var(--line); border-bottom-width: 4px; border-radius: 12px; background: var(--card); overflow-wrap: anywhere; }
+.match-tile.gloss, .match-tile.sound { font-size: 15px; }
+.match-tile.on { border-color: var(--accent); background: #fbeee6; }
+.match-tile.wrong { border-color: #c62828; background: #fdecea; animation: shake .3s; }
+.match-tile.done { opacity: .35; border-color: #2e7d32; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.chat-bubble { align-self: flex-start; max-width: 90%; background: var(--card); border: 2px solid var(--line); border-radius: 4px 16px 16px 16px; padding: 8px 14px; text-align: left; }
+.chat-bubble .tib.big { font-size: 22px; }
+.fill-line .blank { display: inline-block; min-width: 3em; border-bottom: 3px solid var(--accent); color: transparent; }
+.opt-sound { display: inline-flex; align-items: center; gap: 10px; }
+.opt-play { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--line); font-size: 13px; color: var(--accent); flex: none; font-family: system-ui, sans-serif; }
+.recite-line { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; font-size: 22px; padding: 6px 0; border-bottom: 2px solid var(--line); }
+.recite-line.right { border-color: #2e7d32; }
+.recite-line.wrong { border-color: #c62828; }
+.recite-line .given { padding: 2px 4px; }
+.piece.slot.empty { min-width: 3em; border-style: dashed; }
+.write-verdict { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+.write-verdict.ok { background: #e8f5e9; }
+.write-verdict.bad { background: #fff4e0; }
+
+.lesson-top > span.small { max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opt-sound { text-align: left; }

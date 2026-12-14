@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Rating, type Grade } from 'ts-fsrs'
-import { TALK_BASE, buildLevel, kcLabel, levelById, partsOf, questionFor, readQuestion, unitByN, type Ctx, type Intro, type KC, type Question, type Scored, type SelfRated, type Shadow } from './course.ts'
+import { TALK_BASE, buildLevel, kcLabel, levelById, partsOf, questionFor, readQuestion, shuffle, unitByN, type Ctx, type Intro, type KC, type Question, type Scored, type SelfRated, type Shadow } from './course.ts'
 import WriteCard from './WriteCard.tsx'
 import { syllableMap } from './content.ts'
 import { wylieOn } from './prefs.ts'
@@ -40,7 +40,7 @@ const today = () => new Date().toLocaleDateString('sv')
 const resumeId = (k: string) => 'lesson-resume:' + k
 /** 今日练习换了一天或做完了，清掉存的进度 */
 export const clearResume = (k: string) => db.settings.delete(resumeId(k))
-type Done = { accuracy: number } & Result
+type Done = { accuracy: number; ms?: number; combo?: number } & Result
 
 export default function Lesson({ level, questions, title, onExit, onFinish, onComplete, exitLabel, resumeKey, footer, known: knownProp }: Props) {
   const lv = level ? levelById.get(level) : undefined
@@ -58,6 +58,15 @@ export default function Lesson({ level, questions, title, onExit, onFinish, onCo
   const [guessed, setGuessed] = useState(false)
   /** 先想再看：听会话句选意思时，选项晚 3 秒出来 */
   const [ready, setReady] = useState(true)
+  /** 连续一次答对几题（多邻国的连对），和这一课最多连对几题 */
+  const [combo, setCombo] = useState(0)
+  const best = useRef(0)
+  const startedAt = useRef(Date.now())
+  const hit = (ok: boolean) => {
+    const c = ok ? combo + 1 : 0
+    best.current = Math.max(best.current, c)
+    setCombo(c)
+  }
   const medians = useRef<Map<string, number>>(new Map())
   const shownAt = useRef(0)
   /** 一次就答对的那题先不写进记录，等点“继续”（中途可以改成“是猜的”） */
@@ -109,6 +118,8 @@ export default function Lesson({ level, questions, title, onExit, onFinish, onCo
     shownAt.current = performance.now()
     if (q && (q.kind === 'listen' || q.kind === 'intro' || q.kind === 'build') && q.audio) play(q.audio)
     if (q?.kind === 'intro' && q.verse) playLine(q.verse.line)
+    if (q?.kind === 'chat') play(q.other.audio)
+    if (q?.kind === 'order' && q.seq) playSeq(q.seq)
     if (q?.kind !== 'listen' || !q.zh) return setReady(true)
     setReady(false)
     const t = setTimeout(() => {
@@ -132,7 +143,7 @@ export default function Lesson({ level, questions, title, onExit, onFinish, onCo
     const vals = [...firstTry.values()]
     const accuracy = vals.filter(Boolean).length / Math.max(1, vals.length)
     const r = onFinish ? await onFinish(accuracy) : level ? await finishLevel(level, accuracy) : { passed: accuracy >= 0.8 }
-    setDone({ accuracy, ...r })
+    setDone({ accuracy, ms: Date.now() - startedAt.current, combo: best.current, ...r })
     onComplete?.(r.passed)
   }
 
@@ -141,6 +152,7 @@ export default function Lesson({ level, questions, title, onExit, onFinish, onCo
     <div className="lesson-top">
       <button className="link" onClick={onExit}>✕</button>
       <div className="bar"><div style={{ width: progress + '%' }} /></div>
+      {combo >= 3 && <span className="combo">连对 {combo}</span>}
       <span className="small muted">{title ?? (lv ? `${unit && unit >= TALK_BASE ? unitByN.get(unit)!.title : '单元 ' + unit} · ${lv.title}` : '')}</span>
     </div>
   )
@@ -154,7 +166,7 @@ export default function Lesson({ level, questions, title, onExit, onFinish, onCo
       </section>
     )
 
-  if (q.kind === 'recall' || q.kind === 'write' || q.kind === 'mask')
+  if (q.kind === 'recall' || q.kind === 'write' || q.kind === 'mask' || q.kind === 'recite')
     return (
       <section className="lesson">
         {top}
@@ -164,8 +176,9 @@ export default function Lesson({ level, questions, title, onExit, onFinish, onCo
           onRate={async (r) => {
             if (r !== null) {
               const ok = r !== Rating.Again
-              await recordAnswer(q.kc, ok, unit, 'self', r, { kind: q.kind, ms: Math.round(performance.now() - shownAt.current) })
+              await recordAnswer(q.kc, ok, unit, q.kind === 'recite' || (q.kind === 'write' && !q.trace) ? undefined : 'self', r, { kind: q.kind, ms: Math.round(performance.now() - shownAt.current) })
               if (!firstTry.has(q.kc + q.kind)) setFirstTry(new Map(firstTry).set(q.kc + q.kind, ok))
+              hit(ok)
               // 不会的：过几张再来一次（只补一次）
               if (!ok && !misses.get(q.kc)) {
                 setMisses(new Map(misses).set(q.kc, 1))
@@ -200,6 +213,24 @@ export default function Lesson({ level, questions, title, onExit, onFinish, onCo
       </section>
     )
 
+  if (q.kind === 'match')
+    return (
+      <section className="lesson">
+        {top}
+        <MatchCard
+          key={i}
+          q={q}
+          onDone={(mistakes) => {
+            // 配对只是练手：不写进复习记录，只算这一课的正确率
+            const ok = mistakes === 0
+            if (!firstTry.has(q.kc + q.kind)) setFirstTry(new Map(firstTry).set(q.kc + q.kind, ok))
+            hit(ok)
+            next()
+          }}
+        />
+      </section>
+    )
+
   const isRight = (c: string | number) => c === q.answer
   const answered = chosen !== null
 
@@ -224,16 +255,19 @@ export default function Lesson({ level, questions, title, onExit, onFinish, onCo
       setStruck([c])
       setHint(h)
       setFirstTry(new Map(firstTry).set(q.kc + q.kind, false))
+      hit(false)
       say(labelOf(q, c))
       if (h.audio?.length) setTimeout(() => playSeq(h.audio!), 700)
       return
     }
     setChosen(c)
     // 答对读题目本身，答错读你选的那个，让耳朵也记住区别
-    if (ok && q.kind === 'glyph2wylie' && q.seq) playSeq(q.seq)
+    if (ok && (q.kind === 'glyph2wylie' || q.kind === 'fill') && q.seq) playSeq(q.seq)
     else if (ok && q.audio) play(q.audio)
+    else if ((q.kind === 'chat' || q.kind === 'glyph2wylie') && q.optAudio?.[String(c)]) play(q.optAudio[String(c)])
     else if (q.kind !== 'build') say(labelOf(q, c))
     if (!firstTry.has(q.kc + q.kind)) setFirstTry(new Map(firstTry).set(q.kc + q.kind, ok))
+    hit(ok && !struck.length)
     // 记下第一个选错的选项和它的误区类别，以后统计哪类错误最多
     const first = struck.length ? { pick: String(labelOf(q, struck[0])), miss: hint?.cat } : ok ? {} : { pick: String(labelOf(q, c)), miss: hintFor(q, c).cat }
     const extra = { kind: q.kind, ms, ...first }
@@ -429,6 +463,7 @@ function SelfCard({ q, onRate }: { q: SelfRated; onRate: (r: Grade | null) => vo
     if (q.kind === 'write' && !q.trace) play(q.audio)
   }, [q])
   if (q.kind === 'write') return <WriteCard q={q} onRate={onRate} />
+  if (q.kind === 'recite') return <ReciteCard q={q} onRate={onRate} />
   if (q.kind === 'mask') return <MaskCard q={q} onRate={onRate} />
   const flip = () => {
     setFlipped(true)
@@ -509,7 +544,31 @@ function Prompt({ q }: { q: Scored }) {
       return (
         <div className="prompt">
           <div className="ask">{q.ask ?? '听整句，按顺序点出词语'}</div>
-          <button className="play-big" onClick={() => play(q.audio)}>▶</button>
+          {q.prompt ? <div className="zh-big">{q.prompt}</div> : <button className="play-big" onClick={() => (q.seq ? playSeq(q.seq) : play(q.audio))}>▶</button>}
+        </div>
+      )
+    case 'fill':
+      return (
+        <div className="prompt">
+          <div className="ask">选出空着的词</div>
+          <div className="tib big center fill-line tap" onClick={() => q.seq && playSeq(q.seq)}>
+            {q.before.join('་')}
+            {q.before.length ? '་' : ''}
+            <span className="blank">＿＿</span>
+            {q.after.length ? '་' : ''}
+            {q.after.join('་')}
+          </div>
+          {q.zh && <div className="small muted center">{q.zh}</div>}
+        </div>
+      )
+    case 'chat':
+      return (
+        <div className="prompt">
+          <div className="ask">对方说：（点一下再听）怎么接？</div>
+          <div className="chat-bubble tap" onClick={() => play(q.other.audio)}>
+            <div className="tib big">{q.other.tib}</div>
+            <div className="small muted">{q.other.zh}</div>
+          </div>
         </div>
       )
     case 'listen':
@@ -614,11 +673,12 @@ function OrderPieces({ q, locked, onDone }: { q: Extract<Scored, { kind: 'order'
   )
 }
 
-function Options({ q, chosen, struck, onChoose }: { q: Exclude<Scored, { kind: 'order' | 'build' }>; chosen: string | number | null; struck: (string | number)[]; onChoose: (c: string | number) => void }) {
+function Options({ q, chosen, struck, onChoose }: { q: Exclude<Scored, { kind: 'order' | 'build' | 'match' }>; chosen: string | number | null; struck: (string | number)[]; onChoose: (c: string | number) => void }) {
   const items: (string | number)[] = q.kind === 'findRoot' || q.kind === 'spotError' ? q.parts.map((_, k) => k) : q.options
   const cls = (c: string | number) =>
     chosen === null ? (struck.includes(c) ? ' struck' : '') : c === q.answer ? ' right' : c === chosen || struck.includes(c) ? ' wrong' : ' dim'
-  const style = (q.kind === 'meaning' || (q.kind === 'listen' && q.zh) ? ' gloss' : q.kind === 'glyph2wylie' ? ' latin' : ' tib') + (long(q) ? ' long' : '')
+  const optAudio = q.kind === 'glyph2wylie' || q.kind === 'chat' ? q.optAudio : undefined
+  const style = (q.kind === 'meaning' || (q.kind === 'listen' && q.zh) ? ' gloss' : q.kind === 'glyph2wylie' && !optAudio ? ' latin' : ' tib') + (long(q) ? ' long' : '')
   return (
     <div className={'options' + (q.kind === 'findRoot' || q.kind === 'spotError' ? ' row' : '') + (long(q) ? ' one' : '')}>
       {items.map((c) => (
@@ -627,6 +687,21 @@ function Options({ q, chosen, struck, onChoose }: { q: Exclude<Scored, { kind: '
             <span className="spot">
               <span className="tib">{labelOf(q, c)}</span>
               <span className={'small role ' + (ROLE_CLASS[q.shown[c as number]] ?? '')}>{q.shown[c as number]}</span>
+            </span>
+          ) : optAudio?.[String(c)] ? (
+            <span className="opt-sound">
+              <span
+                className="opt-play"
+                role="button"
+                aria-label="听"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  play(optAudio[String(c)])
+                }}
+              >
+                ▶
+              </span>
+              {labelOf(q, c)}
             </span>
           ) : (
             labelOf(q, c)
@@ -639,7 +714,7 @@ function Options({ q, chosen, struck, onChoose }: { q: Exclude<Scored, { kind: '
 
 /** 同一知识点连续答错时，回到结构拆解。 */
 function Basics({ q }: { q: Scored }) {
-  if (q.kind === 'order' || q.kind === 'build') return null
+  if (q.kind === 'order' || q.kind === 'build' || q.kind === 'match' || q.kind === 'fill' || q.kind === 'chat') return null
   const t = q.kind === 'findRoot' || q.kind === 'spotError' ? q.prompt : q.kc.startsWith('S:') ? q.kc.slice(2) : null
   const s = t ? syllableMap.get(t) : undefined
   if (q.kind !== 'findRoot' && q.kind !== 'spotError' && !s) return null
@@ -665,7 +740,7 @@ function Basics({ q }: { q: Scored }) {
 
 function Summary({ level, done, firstTry, onExit, exitLabel = '返回', footer }: { level?: string; done: Done; firstTry: Map<string, boolean>; onExit: () => void; exitLabel?: string; footer?: ReactNode }) {
   const wrong = useMemo(
-    () => [...new Set([...firstTry.entries()].filter(([, ok]) => !ok).map(([k]) => kcLabel(k.replace(/(glyph2wylie|wylie2glyph|findRoot|listen|meaning2word|meaning|order)$/, ''))))],
+    () => [...new Set([...firstTry.entries()].filter(([, ok]) => !ok).map(([k]) => kcLabel(k.replace(/(glyph2wylie|wylie2glyph|findRoot|spotError|listen|meaning2word|meaning|order|build|pickWord|match|fill|chat|recall|write|mask|recite)$/, ''))))],
     [firstTry],
   )
   const lv = level ? levelById.get(level) : undefined
@@ -673,8 +748,25 @@ function Summary({ level, done, firstTry, onExit, exitLabel = '返回', footer }
   return (
     <section className="lesson summary">
       <h1>{done.unitDone ? '本单元通过' : done.passed ? (lv ? '本关通过' : '完成') : '再练一次'}</h1>
-      <div className="big-number">{Math.round(done.accuracy * 100)}%</div>
-      <p className="muted">{lv ? '首次作答正确率，通过需要 80%' : '第一次就答对（或自评“会”）的比例'}</p>
+      <div className="lsum">
+        <div className="lsum-item">
+          <div className="big-number">{Math.round(done.accuracy * 100)}%</div>
+          <div className="small muted">一次答对</div>
+        </div>
+        {done.ms !== undefined && (
+          <div className="lsum-item">
+            <div className="big-number">{fmtTime(done.ms)}</div>
+            <div className="small muted">用时</div>
+          </div>
+        )}
+        {!!done.combo && done.combo >= 2 && (
+          <div className="lsum-item">
+            <div className="big-number">{done.combo}</div>
+            <div className="small muted">最多连对</div>
+          </div>
+        )}
+      </div>
+      {lv && <p className="muted">通过需要首次作答正确率 80%</p>}
       {wrong.length > 0 && (
         <>
           <p>需要加强：</p>
@@ -692,5 +784,171 @@ function Summary({ level, done, firstTry, onExit, exitLabel = '返回', footer }
       {lv && done.passed && !done.unitDone && <p>下一关已解锁。</p>}
       {footer ?? <button className="primary" onClick={onExit}>{exitLabel}</button>}
     </section>
+  )
+}
+
+const fmtTime = (ms: number) => {
+  const sec = Math.round(ms / 1000)
+  return sec < 60 ? `${sec}秒` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+}
+
+/**
+ * 配对：左边字或词，右边读音（录音）或意思，点一个左边再点一个右边。
+ * 配错了两边抖一下，算一次错；全部配完自动进下一题。
+ */
+function MatchCard({ q, onDone }: { q: Extract<Scored, { kind: 'match' }>; onDone: (mistakes: number) => void }) {
+  const [left] = useState(() => shuffle(q.pairs.map((_, k) => k)))
+  const [right] = useState(() => shuffle(q.pairs.map((_, k) => k)))
+  const [selL, setSelL] = useState<number | null>(null)
+  const [selR, setSelR] = useState<number | null>(null)
+  const [paired, setPaired] = useState<number[]>([])
+  const [bad, setBad] = useState<[number, number] | null>(null)
+  const mistakes = useRef(0)
+  const sound = q.pairs.every((p) => p.rightAudio)
+  const tryPair = (l: number | null, r: number | null) => {
+    if (l === null || r === null) return
+    if (l === r) {
+      const p = [...paired, l]
+      setPaired(p)
+      setSelL(null)
+      setSelR(null)
+      if (q.pairs[l].audio && !sound) play(q.pairs[l].audio!)
+      if (p.length === q.pairs.length) setTimeout(() => onDone(mistakes.current), 500)
+    } else {
+      mistakes.current++
+      setBad([l, r])
+      setTimeout(() => {
+        setBad(null)
+        setSelL(null)
+        setSelR(null)
+      }, 600)
+    }
+  }
+  const cls = (side: 0 | 1, k: number) =>
+    'match-tile' + (paired.includes(k) ? ' done' : '') + ((side ? selR : selL) === k ? ' on' : '') + (bad && bad[side] === k ? ' wrong' : '')
+  return (
+    <div className="mq">
+      <div className="ask">{q.ask}</div>
+      <div className="match-cols">
+        <div className="match-col">
+          {left.map((k) => (
+            <button
+              key={k}
+              className={cls(0, k) + ' tib'}
+              disabled={paired.includes(k) || !!bad}
+              onClick={() => {
+                if (q.pairs[k].audio && !sound) play(q.pairs[k].audio!)
+                else if (!sound) say(q.pairs[k].left)
+                setSelL(k)
+                tryPair(k, selR)
+              }}
+            >
+              {q.pairs[k].left}
+            </button>
+          ))}
+        </div>
+        <div className="match-col">
+          {right.map((k) => (
+            <button
+              key={k}
+              className={cls(1, k) + (sound ? ' sound' : ' gloss')}
+              disabled={paired.includes(k) || !!bad}
+              onClick={() => {
+                if (q.pairs[k].rightAudio) play(q.pairs[k].rightAudio!)
+                setSelR(k)
+                tryPair(selL, k)
+              }}
+            >
+              {sound ? (paired.includes(k) ? <span className="tib">{q.pairs[k].left}</span> : '▶ 听') : q.pairs[k].right}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 背诵（自动判分，替换原来的遮字自评）：看汉义（或听整句），把挖掉的词按顺序点回去。
+ * level 2 隔一个词挖一个；3 只留第一个词；4 全挖。都多给 1–2 个同一部仪轨里的词当干扰。
+ * 一次全对：level 2 记 Hard（有提示），3、4 记 Good；有错记 Again。
+ */
+function ReciteCard({ q, onRate }: { q: Extract<SelfRated, { kind: 'recite' }>; onRate: (r: Grade | null) => void }) {
+  const x = lineByKey.get(q.kc.slice(2))
+  const ws = useMemo(() => x?.l.w.map((w) => w.t) ?? [], [x])
+  const hidden = useMemo(() => ws.map((_, k) => (q.level === 2 ? k % 2 === 1 || ws.length === 1 : q.level === 3 ? k > 0 : true)), [ws, q.level])
+  const [bank] = useState(() => {
+    const need = ws.filter((_, k) => hidden[k])
+    const others = x ? shuffle([...new Set([...lineByKey.values()].filter((y) => y.r.id === x.r.id).flatMap((y) => y.l.w.map((w) => w.t)))].filter((t) => !ws.includes(t))).slice(0, q.level === 4 ? 2 : 1) : []
+    return shuffle([...need, ...others])
+  })
+  const [placed, setPlaced] = useState<number[]>([])
+  const [result, setResult] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (q.listen && x) playLine(x.l)
+  }, [q.listen, x])
+  if (!x) return null
+  const slots = hidden.map((h, k) => (h ? k : -1)).filter((k) => k >= 0)
+  const filled = new Map(slots.map((k, j) => [k, placed[j] !== undefined ? bank[placed[j]] : undefined]))
+  const put = (b: number) => {
+    if (result !== null) return
+    say(bank[b])
+    const p = [...placed, b]
+    setPlaced(p)
+    if (p.length === slots.length) {
+      const ok = slots.every((k, j) => bank[p[j]] === ws[k])
+      setResult(ok)
+      playLine(x.l)
+    }
+  }
+  const label = q.level === 2 ? '背诵 · 隔一个词挖一个' : q.level === 3 ? '背诵 · 只留第一个词' : '背诵 · 整句'
+  return (
+    <>
+      <div className="intro-card verse-card">
+        <div className="intro-label">
+          {label} · {x.r.title}
+        </div>
+        {x.l.zh && <p className="verse-zh">{x.l.zh}</p>}
+        {q.listen && <PlayLineButton line={x.l} />}
+        <div className={'recite-line tib' + (result === null ? '' : result ? ' right' : ' wrong')}>
+          {ws.map((w, k) =>
+            hidden[k] ? (
+              <button
+                key={k}
+                className={'piece slot' + (filled.get(k) ? '' : ' empty')}
+                disabled={result !== null || !filled.get(k)}
+                onClick={() => {
+                  // 点已经放进去的词把它退回去（只能退最后一个，保持顺序）
+                  const j = slots.indexOf(k)
+                  if (j === placed.length - 1) setPlaced(placed.slice(0, -1))
+                }}
+              >
+                {filled.get(k) ?? '　'}
+              </button>
+            ) : (
+              <span key={k} className="given">{w}</span>
+            ),
+          )}
+        </div>
+      </div>
+      {result === null ? (
+        <div className="order-bank tib">
+          {bank.map((b, j) => (
+            <button key={j} className={'piece' + (placed.includes(j) ? ' used' : '')} disabled={placed.includes(j)} onClick={() => put(j)}>
+              {b}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className={'feedback ' + (result ? 'ok' : 'bad')}>
+          <div className="fb-title">{result ? '背对了' : '有词放错了，原文是：'}</div>
+          {!result && <div className="tib big">{x.l.bo}</div>}
+          <div className="explain">{x.l.ph}</div>
+          <button className="primary sticky-go" onClick={() => onRate(result ? (q.level === 2 ? Rating.Hard : Rating.Good) : Rating.Again)}>
+            继续
+          </button>
+        </div>
+      )}
+    </>
   )
 }

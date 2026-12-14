@@ -146,6 +146,16 @@ export function hintFor(q: Scored, chosen: string | number): Hint {
     return { cat: 'listen', text: `开头就不一样。先听你选的 ${c}，再听一遍题目，注意第一个音。`, audio }
   }
 
+  // 补全对话：先听你选的那句，再听一遍对方说的
+  if (q.kind === 'chat') {
+    const mine = q.optAudio?.[c]
+    return { cat: 'chat', text: `对方说的是“${q.other.zh}”。你选的那句接不上，先听你选的，再听一遍对方的话。`, audio: [mine, q.other.audio].filter((x): x is string => !!x) }
+  }
+  // 偈颂填空：放整句录音，注意空着的那个位置
+  if (q.kind === 'fill') return { cat: 'fill', text: '再听一遍整句，注意空着的那个位置念的是什么。', audio: q.seq }
+  // 看字选声音：放你选的那个，再放正确的字形对应的音，比一比
+  if (q.kind === 'glyph2wylie' && q.optAudio) return { cat: 'sound', text: `你选的是 ${c} 的音。再看一眼题目的字，和 ${c} 哪里不一样？`, audio: q.optAudio[c] ? [q.optAudio[c]] : undefined }
+  if (q.kind === 'match') return { cat: 'other', text: '再想一想。' }
   return { cat: 'other', text: '再想一想。' + (q.audio ? '可以再听一遍。' : '') }
 }
 
