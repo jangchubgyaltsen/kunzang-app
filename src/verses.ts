@@ -23,7 +23,14 @@ export const ritualById = new Map<string, Ritual>()
 /** 学习线上的句子：「仪轨/句」→ 句子和所在仪轨 */
 export const lineByKey = new Map<string, { r: Ritual; l: VLine }>()
 export let course: string[] = []
+/**
+ * 只读不学的仪轨：仪轨页照常能读，但不进学习线、不出题、不复习。
+ * 整部《大圆满前行》（前行·开显解脱道）太长太难，不考了（w 2026-12-14）。
+ */
+export const READ_ONLY_RITUALS = new Set(['ngondro'])
 export let courseIndex = new Map<string, number>()
+/** 这张句卡还在学习线上（只读仪轨的句子以前学过的，也不再复习） */
+export const inCourse = (kc: KC) => kc.startsWith('J:') && courseIndex.has(kc.slice(2))
 export const wordByT = new Map<string, WordInfo>()
 
 let loading: Promise<Data> | null = null
@@ -40,7 +47,7 @@ export function loadVerses(): Promise<Data> {
         ritualById.set(r.id, r)
         for (const s of r.sections) for (const l of s.lines) lineByKey.set(`${r.id}/${l.id}`, { r, l })
       }
-      course = d.course
+      course = d.course.filter((k) => !READ_ONLY_RITUALS.has(k.split('/')[0]))
       courseIndex = new Map(course.map((k, i) => [k, i]))
       for (const [t, w] of Object.entries(d.words)) wordByT.set(t, w)
       return d
