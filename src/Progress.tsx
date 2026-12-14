@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { db } from './db.ts'
 import { play } from './audio.ts'
 import { shuffle, SPELL_SEQ, RULES } from './course.ts'
-import { course, loadVerses, ritualById, wordAudio, wordByT } from './verses.ts'
+import { course, courseWords, loadVerses, ritualById, wordAudio, wordByT } from './verses.ts'
 import { getProgress, type Progress } from './practice.ts'
 
 /**
@@ -57,7 +57,7 @@ export default function ProgressView({ onRead }: { onRead: (ritual: string) => v
       <section className="plan-card">
         <div className="plan-head">
           <b>仪轨偈颂</b>
-          <span className="small muted">{p.jLearned} / {course.length} 句 · 词 {p.gLearned} / {wordByT.size}</span>
+          <span className="small muted">{p.jLearned} / {course.length} 句 · 词 {p.gLearned} / {courseWords.size}</span>
         </div>
         <p className="small muted">
           照背诵器的学法：每天新学 1–3 句，先把句里没学过的词一个个学，再看整句、对照意思，最后遮字背诵。词在全 App 只学一次，别的仪轨里再出现就只复习。
@@ -108,7 +108,7 @@ export default function ProgressView({ onRead }: { onRead: (ritual: string) => v
 /** 偈颂里最常见、有发音的词（流利度测验用） */
 function topWords() {
   return [...wordByT.entries()]
-    .filter(([, w]) => w.a)
+    .filter(([t, w]) => w.a && courseWords.has(t))
     .sort((a, b) => b[1].n - a[1].n)
     .slice(0, 200)
     .map(([t, w]) => ({ s: t, audio: wordAudio(w.a)! }))
