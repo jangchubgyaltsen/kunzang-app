@@ -1,38 +1,32 @@
 import { useEffect, useState } from 'react'
 import { AUSPICIOUS, dayKey, streakInfo } from './daily.ts'
-import { loadPlan, stepInfo, type DayPlan, type StepInfo, type StepKey } from './practice.ts'
 import { getOverview, type Overview } from './overview.ts'
-import { Icon, StateDot } from './icons.tsx'
+import { Icon } from './icons.tsx'
+import { dueCount, pathState, type PathNode, type PathState } from './path.ts'
+import { PathMap, TodayCard } from './Path.tsx'
 // 签到印章和日历的样式在 games.css 里（小游戏收起来了，样式还在用）
 import './games.css'
 
 type Info = Awaited<ReturnType<typeof streakInfo>>
 
 /**
- * 首页「学习」（第一层）：上面是今天的三段，一个按钮接着做；下面是学习进度：
- * 一条全程的条子分两段（拼读 → 仪轨偈颂），每段写明学了多少、一共多少。
- * 详细进度和设置是第二层，从这里点进去。
+ * 首页「今天」（第一层），照多邻国：上面是今天的目标（按课数）和复习，下面是学习路径，一格一课。
+ * 最下面是全程进度；详细进度和设置是第二层，从这里点进去。
  */
-export default function Today({ onPractice, onDetail, onSettings }: { onPractice: () => void; onDetail: () => void; onSettings: () => void }) {
+export default function Today({ onOpen, onReview, onDetail, onSettings }: { onOpen: (n: PathNode) => void; onReview: () => void; onDetail: () => void; onSettings: () => void }) {
   const [info, setInfo] = useState<Info | null>(null)
-  const [plan, setPlan] = useState<DayPlan | null>(null)
-  const [steps, setSteps] = useState<Partial<Record<StepKey, StepInfo>>>({})
+  const [st, setSt] = useState<PathState | null>(null)
+  const [due, setDue] = useState(0)
   const [ov, setOv] = useState<Overview | null>(null)
   const [showCal, setShowCal] = useState(false)
 
   useEffect(() => {
     streakInfo().then(setInfo)
-    loadPlan().then(async (p) => {
-      setPlan(p)
-      const all = await Promise.all(p.steps.map(async (k) => [k, await stepInfo(k)] as const))
-      setSteps(Object.fromEntries(all))
-    })
+    pathState().then(setSt)
+    dueCount().then(setDue)
     getOverview().then(setOv)
   }, [])
 
-  const left = plan ? plan.steps.filter((k) => !plan.done.includes(k)) : []
-  const minutes = plan ? left.reduce((n, k) => n + (steps[k]?.minutes ?? 0), 0) : 0
-  const next = left[0]
   return (
     <div className="home">
       <div className="home-top">
@@ -63,29 +57,8 @@ export default function Today({ onPractice, onDetail, onSettings }: { onPractice
         </div>
       )}
 
-      {plan && (
-        <div className="plan-card">
-          <div className="plan-head">
-            <b>今天的练习</b>
-            <span className="small muted">{left.length ? `约 ${minutes} 分钟` : '做完了'}</span>
-          </div>
-          <ol className="plan-steps">
-            {plan.steps.map((k) => {
-              const s = plan.done.includes(k) ? 'done' : k === next ? 'now' : 'todo'
-              return (
-                <li key={k} className={s}>
-                  <StateDot state={s} />
-                  <div className="grow step-name">{steps[k]?.label ?? '…'}</div>
-                  {s !== 'done' && steps[k] && <span className="small muted nowrap">{steps[k].minutes} 分钟</span>}
-                </li>
-              )
-            })}
-          </ol>
-          <button className="primary block" onClick={onPractice}>
-            {next ? `${plan.done.length ? '继续' : '开始'} · ${steps[next]?.label ?? ''}` : '今天做完了 · 看总结'}
-          </button>
-        </div>
-      )}
+      {st && <TodayCard st={st} due={due} onOpen={onOpen} onReview={onReview} />}
+      {st ? <PathMap st={st} onOpen={onOpen} /> : <p className="muted center">载入路径…</p>}
 
       {ov && <Journey ov={ov} onDetail={onDetail} />}
     </div>
