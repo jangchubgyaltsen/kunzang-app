@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { db } from './db.ts'
+import { setFeedbackItem } from './feedback.ts'
 import { onTrack, play, stop } from './audio.ts'
 import { Icon } from './icons.tsx'
 import { useReaderPrefs } from './readerPrefs.ts'
@@ -81,6 +82,8 @@ function RitualPage({ r, onBack }: { r: Ritual; onBack: () => void }) {
   const [word, setWord] = useState<{ l: VLine; w: VWord } | null>(null)
   const [learned, setLearned] = useState<Set<string>>(new Set())
   const [playing, setPlaying] = useState<string | null>(null)
+  // 反馈附带：正在看哪一部、点开的是哪个词
+  useEffect(() => setFeedbackItem(word ? `${r.title} · ${word.w.t} · ${word.l.bo}` : r.title), [r, word])
   useEffect(() => onTrack(setPlaying), [])
   useEffect(() => {
     db.cards.where('kc').startsWith('J:').primaryKeys().then((ks) => setLearned(new Set(ks as string[])))

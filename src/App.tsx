@@ -16,6 +16,8 @@ import AmdoView, { type Part as AmdoPart } from './Amdo.tsx'
 import { retention, RETENTION_LEVELS, setRetention, setWylie, wylieOn } from './prefs.ts'
 import PronGuide from './PronGuide.tsx'
 import RitualView from './Rituals.tsx'
+import Feedback from './Feedback.tsx'
+import { feedbackName, setFeedbackName, setFeedbackPage } from './feedback.ts'
 
 /**
  * 界面最多三层：
@@ -84,6 +86,10 @@ export default function App() {
     setPage(p)
     window.scrollTo(0, 0)
   }
+
+  // 反馈附带“当前页面”
+  const where = run ? ('review' in run ? '到期复习' : `一课：${run.node.id}`) : drill !== 0 ? '字母字卡' : session ? ('level' in session ? `关卡 ${session.level}` : `练习：${session.title ?? ''}`) : page ? PAGE_TITLE[page] : TABS.find((t) => t[0] === tab)![1]
+  useEffect(() => setFeedbackPage(where), [where])
 
   if (welcome)
     return (
@@ -162,6 +168,7 @@ export default function App() {
           ))}
         </nav>
       )}
+      <Feedback />
     </div>
   )
 }
@@ -256,6 +263,17 @@ function SoundCheck() {
   )
 }
 
+/** 名字：发反馈时附带，方便知道是谁说的 */
+function NameSetting() {
+  const [name, setName] = useState(feedbackName)
+  return (
+    <>
+      <h2>你的名字</h2>
+      <input value={name} placeholder="发反馈时附带" onChange={(e) => setName(e.target.value)} onBlur={() => setFeedbackName(name)} />
+    </>
+  )
+}
+
 /** 每日目标：一天做几课（做够就签到） */
 function GoalSetting() {
   const [goal, setGoal] = useState(dailyGoal())
@@ -343,6 +361,7 @@ function SettingsView({ onStart }: { onStart: (s: Session) => void }) {
       <RetentionSetting />
       <WylieSetting />
       <SoundCheck />
+      <NameSetting />
       <h2>学习数据</h2>
       <p className="small muted">学习记录只保存在这台设备上。{persisted === false && '浏览器尚未允许长期保存，建议把 App 添加到主屏幕，并定期导出备份。'}</p>
       <div className="actions col">

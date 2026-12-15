@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { setFeedbackItem } from './feedback.ts'
 import { Rating, type Grade } from 'ts-fsrs'
 import { TALK_BASE, buildLevel, kcLabel, levelById, partsOf, questionFor, readQuestion, shuffle, unitByN, type Ctx, type Intro, type KC, type Question, type Scored, type SelfRated, type Shadow } from './course.ts'
 import WriteCard from './WriteCard.tsx'
@@ -114,6 +115,9 @@ export default function Lesson({ level, questions, title, onExit, onFinish, onCo
   }, [resumeKey, level, queue, known, i, firstTry, misses, done])
 
   const q = queue?.[i]
+  useEffect(() => {
+    if (q) setFeedbackItem(`${q.kind} · ${kcLabel(q.kc)} (${q.kc})`)
+  }, [q])
   useEffect(() => {
     shownAt.current = performance.now()
     if (q && (q.kind === 'listen' || q.kind === 'intro' || q.kind === 'build') && q.audio) play(q.audio)
