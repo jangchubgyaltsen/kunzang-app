@@ -81,7 +81,8 @@ export type Question =
   | Intro
   | Shadow
   /** 排序：need 是答案要几块（pieces 里多出来的是干扰项）；ask 是题目提示语 */
-  | { kind: 'order'; kc: KC; audio: string; pieces: string[]; answer: string; explain: string; need?: number; ask?: string }
+  /** seq：要连着放的几段录音（偈颂一句逐词放）；prompt：不听录音时显示的提示（看汉义排藏文） */
+  | { kind: 'order'; kc: KC; audio: string; pieces: string[]; answer: string; explain: string; need?: number; ask?: string; seq?: string[]; prompt?: string }
   /** 拼字：看转写（有真人录音就同时听），给每个位置（前加字、基字、元音……）选字，拼出音节。answer 是各位置答案用 | 连起来 */
   | { kind: 'build'; kc: KC; target: string; wylie: string; audio?: string; slots: { role: string; options: string[]; answer: string }[]; answer: string; explain: string }
   /** 找词：给一句原文，选出句子里出现的那个学过的词 */
@@ -89,13 +90,20 @@ export type Question =
   /** 找错：有人把这个音节拆错了，一个部件标错了，点出来 */
   | { kind: 'spotError'; kc: KC; prompt: string; parts: string[]; shown: string[]; roles: string[]; answer: number; audio?: string; explain: string }
   /** ask：题目上方的提示语（不给就用默认的）；seq：认读一行字时依次播放的录音 */
-  | { kind: 'glyph2wylie'; kc: KC; prompt: string; options: string[]; answer: string; audio?: string; explain: string; ask?: string; seq?: string[] }
+  /** optAudio：选项是声音（看字选声音），每个选项一个录音 */
+  | { kind: 'glyph2wylie'; kc: KC; prompt: string; options: string[]; answer: string; audio?: string; explain: string; ask?: string; seq?: string[]; optAudio?: Record<string, string> }
   | { kind: 'wylie2glyph'; kc: KC; prompt: string; options: string[]; answer: string; audio?: string; explain: string; ask?: string }
   | { kind: 'findRoot'; kc: KC; prompt: string; parts: string[]; roles?: string[]; answer: number; audio?: string; explain: string }
   /** zh：选项是中文意思（听会话选意思） */
   | { kind: 'listen'; kc: KC; audio: string; options: string[]; answer: string; explain: string; zh?: boolean; ask?: string }
   | { kind: 'meaning'; kc: KC; prompt: string; options: string[]; answer: string; audio?: string; explain: string }
   | { kind: 'meaning2word'; kc: KC; prompt: string; options: string[]; answer: string; audio?: string; explain: string }
+  /** 填空：偈颂一句挖掉一个词，before/after 是前后的词；seq 是整句逐词录音 */
+  | { kind: 'fill'; kc: KC; before: string[]; after: string[]; zh: string; options: string[]; answer: string; audio?: string; seq?: string[]; explain: string }
+  /** 补全对话：对方说一句（会话教材的上一句），选怎么接 */
+  | { kind: 'chat'; kc: KC; other: { tib: string; zh: string; audio: string }; options: string[]; answer: string; audio?: string; optAudio?: Record<string, string>; explain: string }
+  /** 配对：左右两列点成对。不记进复习（太容易），只练手 */
+  | { kind: 'match'; kc: KC; ask: string; pairs: { left: string; right: string; audio?: string; rightAudio?: string }[]; answer: string; explain: string }
   | SelfRated
 /**
  * 回忆卡：先自己想（意思、读音），再翻面对答案，自评“不会 / 模糊 / 会”。
@@ -107,6 +115,8 @@ export type SelfRated =
   | { kind: 'write'; kc: KC; glyph: string; audio: string; pron: string; trace: boolean }
   /** 遮字背诵（偈颂一句）：level 0 通读，2 遮三分之二，3 只留首字 */
   | { kind: 'mask'; kc: KC; level: 0 | 2 | 3 }
+  /** 遮字背诵，自动判分：遮住的词用词块按顺序填回去。level 2 遮一半，3 只留每个词的首字，4 全遮；listen：先听整句 */
+  | { kind: 'recite'; kc: KC; level: 2 | 3 | 4; listen?: boolean }
 export type Scored = Exclude<Question, Intro | Shadow | SelfRated>
 
 const I = 'V:ི', U = 'V:ུ', E = 'V:ེ', O = 'V:ོ'

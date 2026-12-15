@@ -4,7 +4,7 @@ import { todayStats } from './progress.ts'
 import { questionFor, recallQuestion } from './course.ts'
 import { type Session } from './session.ts'
 import { say } from './sound.ts'
-import { loadVerses } from './verses.ts'
+import { inCourse, loadVerses } from './verses.ts'
 import { verseReview } from './practice.ts'
 
 export default function Review({ onStart }: { onStart: (s: Session) => void }) {
@@ -36,7 +36,7 @@ export default function Review({ onStart }: { onStart: (s: Session) => void }) {
           disabled={!due.length}
           onClick={async () => {
             const ok = await loadVerses().then(() => true, () => false)
-            const ks = due.filter((k) => ok || !/^[GJ]:/.test(k)).slice(0, 20)
+            const ks = due.filter((k) => (/^[GJ]:/.test(k) ? ok && inCourse(k) : true)).slice(0, 20)
             onStart({ questions: ks.map((k) => (k.startsWith('J:') ? verseReview(k) : (recallQuestion(k) ?? questionFor(k)))), title: '复习' })
           }}
         >
