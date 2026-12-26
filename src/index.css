@@ -139,3 +139,17 @@ button.danger { color: #b3261e; border-color: #b3261e; }
 .welcome { display: flex; flex-direction: column; gap: 14px; padding-top: 24px; }
 .welcome ul { padding-left: 18px; display: flex; flex-direction: column; gap: 10px; }
 .card.reminder { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 10px; }
+
+/* 设置 · 断网使用：下载进度 */
+.offline-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  margin: 0.4rem 0 0.6rem;
+}
+.offline-bar > div {
+  height: 100%;
+  background: #8a2c1d;
+  transition: width 0.3s;
+}

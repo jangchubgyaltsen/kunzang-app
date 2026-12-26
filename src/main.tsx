@@ -8,8 +8,10 @@ import './v2.css'
 import App from './App.tsx'
 import { requestPersistence } from './db.ts'
 import { migrate } from './migrate.ts'
+import { autoDownload } from './offline.ts'
 
 requestPersistence()
+autoDownload()
 
 // 先把旧数据升级好再显示界面；升级出错也照常打开
 migrate()
