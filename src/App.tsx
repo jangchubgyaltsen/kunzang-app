@@ -18,6 +18,7 @@ import PronGuide from './PronGuide.tsx'
 import RitualView from './Rituals.tsx'
 import Feedback from './Feedback.tsx'
 import { feedbackName, setFeedbackName, setFeedbackPage } from './feedback.ts'
+import { checkOffline, downloadAll, offlineState, onOffline, pauseDownload } from './offline.ts'
 
 /**
  * 界面最多三层：
@@ -263,6 +264,40 @@ function SoundCheck() {
   )
 }
 
+/** 离线使用：录音和课文图片下载了多少，可以手动开始、暂停 */
+function OfflineSetting() {
+  const [s, setS] = useState(offlineState)
+  useEffect(() => {
+    void checkOffline()
+    return onOffline(setS)
+  }, [])
+  const mb = (b: number) => Math.round(b / 1024 / 1024)
+  const all = s.known && s.done >= s.total
+  return (
+    <>
+      <h2>断网使用</h2>
+      <p className="small muted">
+        课程、仪轨原文和字母录音已经存在手机上。会话录音、课文图片和偈颂词的发音
+        {s.known ? `一共 ${mb(s.totalBytes)} MB，` : '，'}
+        联网时会在后台自动下载{s.known && (all ? '，已经全部下载好，断网也能用。' : `，已下载 ${mb(s.doneBytes)} MB（${s.done} / ${s.total} 个）。`)}
+        用手机流量时不自动下载，可以点下面的按钮。
+      </p>
+      {s.known && !all && (
+        <div className="offline-bar">
+          <div style={{ width: `${(100 * s.doneBytes) / (s.totalBytes || 1)}%` }} />
+        </div>
+      )}
+      {!all &&
+        (s.running ? (
+          <button onClick={pauseDownload}>暂停下载</button>
+        ) : (
+          <button onClick={() => void downloadAll()}>{s.done ? '继续下载' : '全部下载'}</button>
+        ))}
+      {s.error && <p className="small">{s.error}</p>}
+    </>
+  )
+}
+
 /** 名字：发反馈时附带，方便知道是谁说的 */
 function NameSetting() {
   const [name, setName] = useState(feedbackName)
@@ -361,6 +396,7 @@ function SettingsView({ onStart }: { onStart: (s: Session) => void }) {
       <RetentionSetting />
       <WylieSetting />
       <SoundCheck />
+      <OfflineSetting />
       <NameSetting />
       <h2>学习数据</h2>
       <p className="small muted">学习记录只保存在这台设备上。{persisted === false && '浏览器尚未允许长期保存，建议把 App 添加到主屏幕，并定期导出备份。'}</p>
